@@ -20,7 +20,7 @@ jobs:
             "https://management.azure.com/subscriptions/13ee0b6c-14c9-4477-8f4c-eb62efdbd6cd/resourceGroups/canaco-rg/providers/Microsoft.Web/sites/canaco-noticias/publishxml?api-version=2022-03-01" \
             -o profile.xml
 
-      - name: Extraer credenciales de Kudu
+      - name: Extraer URL de Kudu
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -34,25 +34,28 @@ jobs:
           )
           with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as env_file:
               env_file.write('KUDU_URL=https://%s\n' % profile.attrib['publishUrl'])
-              env_file.write('KUDU_USER=%s\n' % profile.attrib['userName'])
-              env_file.write('KUDU_PASSWORD=%s\n' % profile.attrib['userPWD'])
           PY
 
       - name: Desplegar por Kudu
+        env:
+          AZURE_ACCESS_TOKEN: ${{ secrets.AZURE_ACCESS_TOKEN }}
         run: |
           set -euo pipefail
           rm -f /tmp/canaco-deploy.zip
           (cd canaco && zip -qr /tmp/canaco-deploy.zip . -x "*.pyc" "*__pycache__*" "staticfiles/*" "media/*" "db.sqlite3")
-          curl -fsS -X POST -u "$KUDU_USER:$KUDU_PASSWORD" \
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $AZURE_ACCESS_TOKEN" \
             -H "Content-Type: application/octet-stream" \
             --data-binary @/tmp/canaco-deploy.zip \
             "$KUDU_URL/api/zipdeploy?isAsync=true"
 
       - name: Esperar despliegue
+        env:
+          AZURE_ACCESS_TOKEN: ${{ secrets.AZURE_ACCESS_TOKEN }}
         run: |
           set -euo pipefail
           for intento in $(seq 1 60); do
-            estado=$(curl -fsS -u "$KUDU_USER:$KUDU_PASSWORD" "$KUDU_URL/api/deployments/latest" | python3 -c "import json,sys; print(json.load(sys.stdin).get('status'))")
+            estado=$(curl -fsS -H "Authorization: Bearer $AZURE_ACCESS_TOKEN" "$KUDU_URL/api/deployments/latest" | python3 -c "import json,sys; print(json.load(sys.stdin).get('status'))")
             echo "estado=$estado"
             if [ "$estado" = "4" ]; then exit 0; fi
             if [ "$estado" = "3" ]; then exit 1; fi
