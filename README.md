@@ -1,6 +1,6 @@
 # CMS Canaco — Blog de noticias con Django
 
-Proyecto de un sitio de noticias desarrollado para los laboratorios 11, 12 y 13 de la materia de Desarrollo Web (TecNM). Incluye un frontend público, un panel de administración para operadores y despliegue en Azure App Service.
+Proyecto de un sitio de noticias desarrollado para los laboratorios 11, 12 y 13 de la materia de Desarrollo Web (TecNM), ampliado con Google Analytics 4 e interacciones AJAX. Incluye un frontend público, un panel de administración para operadores y despliegue en Azure App Service.
 
 ## Características
 
@@ -10,6 +10,9 @@ Proyecto de un sitio de noticias desarrollado para los laboratorios 11, 12 y 13 
 - **Vistas públicas**: index con slider y noticias recientes, listado filtrable por categoría y detalle de noticia con galería, visitas y comentarios aprobados.
 - **Panel de operadores**: perfiles, usuarios, cambio de contraseña y administración de noticias/comentarios/categorías (acceso restringido a `is_staff` o `is_superuser`).
 - **Context processors**: categorías y noticias recientes inyectadas globalmente en todas las plantillas (footer y header).
+- **Google Analytics 4**: script `gtag.js` inyectado solo cuando se define `GOOGLE_ANALYTICS_ID`; registra eventos de comentarios enviados y filtros de categoría.
+- **AJAX**: envío de comentarios y filtrado de noticias por categoría sin recargar la página, con navegación normal como fallback si JavaScript no está disponible.
+- **Card de bienvenida**: aparece en el inicio la primera vez que se visita el sitio y recuerda el cierre en `localStorage`.
 - **Interfaz**: tema Untree/Bootstrap personalizado (paleta "editorial clásico": azul marino con acento rojo), botones redondeados y estados de foco accesibles.
 
 ## Stack técnico
@@ -17,7 +20,7 @@ Proyecto de un sitio de noticias desarrollado para los laboratorios 11, 12 y 13 
 - Python 3.13, Django 6.1.1
 - MySQL/MariaDB (local: MariaDB en Docker; producción: Azure Database for MySQL Flexible Server)
 - PyMySQL + django-mysql, Gunicorn, WhiteNoise
-- Bootstrap 5 + CSS propio (`static/css/custom.css`)
+- Bootstrap 5 + CSS propio (`static/css/custom.css`) y AJAX nativo con `fetch` (`static/js/ajax.js`)
 
 ## Estructura
 
@@ -30,9 +33,10 @@ canaco/                     # proyecto Django (manage.py está aquí)
 │   ├── urls.py             # rutas
 │   ├── context_processors.py
 │   ├── signals.py          # crea un Perfil al crear un User
+│   ├── tests.py            # pruebas de GA y endpoints AJAX
 │   ├── migrations/
-│   ├── static/             # CSS/JS/imágenes (en canaco/static)
-│   └── templates/          # plantillas (home/ y partials/)
+│   ├── static/             # CSS/JS/imágenes (en canaco/static); ajax.js y welcome.js
+│   └── templates/          # plantillas (home/, home/includes/ y partials/)
 ├── docker/compose.yaml     # MariaDB local
 ├── requirements.txt
 └── startup.sh              # comando de arranque en Azure
@@ -64,21 +68,29 @@ promp.md                    # especificación de los laboratorios 11-13
    python manage.py runserver
    ```
 
-4. Crear un administrador:
+4. (Opcional) Habilitar Google Analytics 4 en local:
+
+   ```bash
+   export GOOGLE_ANALYTICS_ID=G-XXXXXXXXXX
+   ```
+
+   Si la variable no está definida o está vacía, no se carga ningún script externo de Analytics.
+
+5. Crear un administrador:
 
    ```bash
    python manage.py createsuperuser
    # o: python manage.py changepassword <usuario>
    ```
 
-El sitio queda en `http://127.0.0.1:8000/`.
+El sitio queda en `http://127.0.0.1:8000/`. Las cookies de sesión/CSRF se marcan como `Secure` solo cuando `DJANGO_DEBUG=False`, para que el login y el AJAX funcionen por HTTP en desarrollo.
 
 ## Despliegue en Azure
 
-El repo tiene un flujo de **GitHub Actions** (`.github/workflows/azure-webapps-python.yml`) que despliega automáticamente la carpeta `canaco/` en un App Service llamado `canaco-noticias` al hacer push a `main`.
+El repo tiene un flujo de **GitHub Actions** (`.github/workflows/azure-webapps-python.yml`) que despliega manualmente (*workflow_dispatch*) la carpeta `canaco/` en el App Service `canaco-noticias`. Requiere el secreto `AZURE_WEBAPP_PUBLISH_PROFILE`.
 
-1. Crear **Azure Database for MySQL Flexible Server** (MySQL 8.0, Burstable B1ms) y la base de datos `canaco_db`. En *Networking*, activar *Allow access from Azure services*.
-2. Crear **App Service** en Linux con **Python 3.13** (plan B1 recomendado; el crédito Azure for Students lo cubre).
+1. Crear **Azure Database for MySQL Flexible Server** (MySQL 8.4; Django 6.1 no funciona con 8.0) y la base de datos `canaco_db`. En *Networking*, activar *Allow access from Azure services*.
+2. Crear **App Service** en Linux con **Python 3.13** en la región `chilecentral` (plan F1 desplegado; el crédito Azure for Students restringe regiones y la cuota F1 puede agotarse).
 3. En *Deployment Center* → GitHub → `Yeray-jim/cms-canaco`, rama `main`, GitHub Actions. Guardar el *publish profile* como secreto `AZURE_WEBAPP_PUBLISH_PROFILE`.
 4. Configurar los *App settings*:
 
@@ -91,11 +103,14 @@ El repo tiene un flujo de **GitHub Actions** (`.github/workflows/azure-webapps-p
    | `DJANGO_SECRET_KEY` | `<clave larga y aleatoria>` |
    | `DJANGO_DEBUG` | `False` |
    | `DJANGO_SUPERUSER_USERNAME` | `admin` |
-   | `DJANGO_SUPERUSER_PASSWORD` | `<contraseña>` |
-   | `SCM_DO_BUILD_DURING_DEPLOYMENT` | `1` |
+    | `DJANGO_SUPERUSER_PASSWORD` | `<contraseña>` |
+    | `GOOGLE_ANALYTICS_ID` | `G-XXXXXXXXXX` (opcional) |
+    | `SCM_DO_BUILD_DURING_DEPLOYMENT` | `1` |
 
-5. En *Startup Command*: `bash startup.sh`. Este script aplica migraciones, recolecta estáticos, crea el superusuario si no existe y lanza Gunicorn.
+5. En *Startup Command*: `bash startup.sh`. Este script aplica migraciones, recolecta estáticos, crea `media/uploads`, crea el superusuario si no existe y lanza Gunicorn.
 6. Reiniciar el servicio. La URL pública será `https://canaco-noticias.azurewebsites.net`.
+
+Las imágenes subidas se guardan en `media/` y se sirven mediante `/media/` incluso con `DEBUG=False`. El filesystem del plan F1 es efímero: al recrear o redesplegar la app pueden perderse; para persistencia real se debe migrar a Azure Blob Storage.
 
 Si cambias el nombre del App Service, actualiza `app-name` en el workflow. Los errores se revisan en *Log stream* del App Service.
 
@@ -106,4 +121,10 @@ cd canaco
 python manage.py check
 python manage.py makemigrations --check --dry-run
 python manage.py collectstatic --noinput --dry-run
+python manage.py test
+node --check static/js/welcome.js
 ```
+
+Las pruebas cubren el snippet de GA4, el alta de comentarios por AJAX (autenticación, validación y estado pendiente), el filtro de categorías por AJAX (HTML parcial, 404 JSON y página completa sin AJAX), el formulario de publicaciones (sin etiquetas literales y con título precargado), el serving de `/media/` con `DEBUG=False` y la card de bienvenida (solo en el inicio).
+
+Para comprobar el comportamiento en el navegador: iniciar sesión, enviar un comentario en una noticia y cambiar la categoría en `/categoria/`; ninguna acción debe recargar la página. En una ventana de incógnito, la card de bienvenida debe aparecer en `/`, ocultarse al pulsar la X y no reaparecer tras recargar. En producción, configurar `GOOGLE_ANALYTICS_ID` y revisar los eventos `comentario_enviado` y `filtro_categoria` en GA4.

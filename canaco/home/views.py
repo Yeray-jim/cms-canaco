@@ -1,4 +1,5 @@
 from functools import wraps
+import json
 import os
 
 from django.contrib.auth import update_session_auth_hash
@@ -6,7 +7,11 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.contrib import messages
 from django.db.models import F
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
+from django.utils.formats import date_format
+from django.views.decorators.http import require_POST
 
 from .models import Archivo, Categoria, Comentario, GaleriaPublicacion, Perfil, Publicacion
 
@@ -51,8 +56,18 @@ def base(request):
     return render(request, 'home/base.html')
 
 def categoria(request, pk=None):
+    es_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
     categorias = Categoria.objects.all().order_by('nombre')
-    categoria_actual = get_object_or_404(Categoria, pk=pk) if pk else None
+    categoria_actual = None
+
+    if pk:
+        try:
+            categoria_actual = Categoria.objects.get(pk=pk)
+        except Categoria.DoesNotExist:
+            if es_ajax:
+                return JsonResponse({'error': 'Categoría no encontrada.'}, status=404)
+            raise Http404('Categoría no encontrada')
+
     publicaciones = Publicacion.objects.filter(
         estado=Publicacion.ESTADO_PUBLICADO
     ).select_related('categoria', 'autor', 'imagen_portada')
@@ -60,10 +75,26 @@ def categoria(request, pk=None):
     if categoria_actual:
         publicaciones = publicaciones.filter(categoria=categoria_actual)
 
+    publicaciones = publicaciones.order_by('-createdat')
+
+    if es_ajax:
+        return JsonResponse({
+            'html': render_to_string(
+                'home/includes/lista_noticias.html',
+                {'publicaciones': publicaciones},
+                request=request,
+            ),
+            'titulo': (
+                f'Categoría: {categoria_actual.nombre}'
+                if categoria_actual else 'Todas las noticias'
+            ),
+            'categoria_id': categoria_actual.pk if categoria_actual else None,
+        })
+
     return render(request, 'home/categoria.html', {
         'categorias': categorias,
         'categoria_actual': categoria_actual,
-        'publicaciones': publicaciones.order_by('-createdat'),
+        'publicaciones': publicaciones,
     })
 
 def contactanos(request):
@@ -376,6 +407,65 @@ def noticia(request, pk=None):
         'comentarios': comentarios,
         'categorias': categorias,
     })
+
+
+@require_POST
+def crear_comentario_ajax(request, pk):
+    if not request.user.is_authenticated:
+        return JsonResponse({
+            'ok': False,
+            'error': 'Debes iniciar sesión para comentar.',
+        }, status=401)
+
+    contenido = ''
+    if request.content_type == 'application/json':
+        try:
+            datos = json.loads(request.body or b'{}')
+        except ValueError:
+            return JsonResponse({
+                'ok': False,
+                'error': 'Petición JSON inválida.',
+            }, status=400)
+        if not isinstance(datos, dict):
+            return JsonResponse({
+                'ok': False,
+                'error': 'Petición JSON inválida.',
+            }, status=400)
+        contenido = datos.get('contenido', '')
+    else:
+        contenido = request.POST.get('contenido', '')
+
+    contenido = contenido.strip() if isinstance(contenido, str) else ''
+    if not contenido:
+        return JsonResponse({
+            'ok': False,
+            'error': 'Escribe un comentario antes de enviarlo.',
+        }, status=400)
+
+    if es_operador(request.user):
+        publicaciones = Publicacion.objects.all()
+    else:
+        publicaciones = Publicacion.objects.filter(estado=Publicacion.ESTADO_PUBLICADO)
+    publicacion = get_object_or_404(publicaciones, pk=pk)
+
+    comentario = Comentario.objects.create(
+        publicacion=publicacion,
+        user=request.user,
+        contenido=contenido,
+    )
+
+    return JsonResponse({
+        'ok': True,
+        'mensaje': 'Comentario enviado. Será visible cuando lo apruebe el administrador.',
+        'comentario': {
+            'id': comentario.pk,
+            'usuario': request.user.username,
+            'contenido': comentario.contenido,
+            'fecha': date_format(comentario.createdat, 'd M Y H:i'),
+            'estado': comentario.get_estado_display(),
+        },
+    }, status=201)
+
 
 @login_required
 def perfil(request):

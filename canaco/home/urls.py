@@ -33,6 +33,7 @@ urlpatterns = [
     path("logout/", LogoutView.as_view(next_page='home:login'), name="logout"),
     path("noticia/", views.noticia, name="noticia"),
     path("noticia/<int:pk>", views.noticia, name="noticia_detalle"),
+    path("noticia/<int:pk>/comentario", views.crear_comentario_ajax, name="crear_comentario_ajax"),
     path("perfil/", views.perfil, name="perfil"),
     path("sign_up/", views.sign_up, name="sign_up")
 ]

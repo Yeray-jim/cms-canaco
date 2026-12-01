@@ -82,4 +82,16 @@
     </div>
   </div>
 </section>
+
+<aside id="welcome-card" class="card welcome-card" hidden role="status" aria-labelledby="welcome-card-title">
+  <div class="card-body">
+    <button type="button" id="welcome-card-close" class="btn-close welcome-card-close" aria-label="Cerrar bienvenida"></button>
+    <h2 id="welcome-card-title" class="h5 mb-2">¡Bienvenido a Canaco!</h2>
+    <p class="mb-0">Un espacio para informarte sobre tecnología, educación y cultura. Explora las noticias más recientes y descubre lo que nuestra comunidad tiene para compartir.</p>
+  </div>
+</aside>
 {% endblock content %}
+
+{% block extra_js %}
+<script src="{% static 'js/welcome.js' %}"></script>
+{% endblock extra_js %}

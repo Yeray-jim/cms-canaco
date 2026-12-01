@@ -1,0 +1,22 @@
+{% load static %}
+{% for noticia in publicaciones %}
+  <div class="row mb-5 align-items-center">
+    <div class="col-lg-3">
+      <a href="{% url 'home:noticia_detalle' noticia.id %}" class="img-link">
+        {% if noticia.imagen_portada %}
+          <img src="{{ noticia.imagen_portada.display_url }}" alt="{{ noticia.titulo }}" class="img-fluid category-post-image">
+        {% else %}
+          <img src="{% static 'images/img_1_horizontal.jpg' %}" alt="{{ noticia.titulo }}" class="img-fluid category-post-image">
+        {% endif %}
+      </a>
+    </div>
+    <div class="col-lg-8">
+      <span class="date">{{ noticia.createdat|date:"d M Y" }} &bullet; {% if noticia.categoria %}{{ noticia.categoria.nombre }}{% else %}Sin categoría{% endif %}</span>
+      <h2><a href="{% url 'home:noticia_detalle' noticia.id %}">{{ noticia.titulo }}</a></h2>
+      <p>{{ noticia.resumen }}</p>
+      <p><a href="{% url 'home:noticia_detalle' noticia.id %}" class="btn btn-sm btn-outline-primary">Leer más</a></p>
+    </div>
+  </div>
+{% empty %}
+  <p>No hay noticias para esta categoría.</p>
+{% endfor %}

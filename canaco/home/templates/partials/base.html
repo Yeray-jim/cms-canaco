@@ -33,6 +33,16 @@
         <link rel="stylesheet" href="{% static 'css/flatpickr.min.css' %}" />
 
         <title>{% block title %}Canaco{% endblock %}</title>
+
+        {% if google_analytics_id %}
+        <script async src="https://www.googletagmanager.com/gtag/js?id={{ google_analytics_id|urlencode }}"></script>
+        <script>
+            window.dataLayer = window.dataLayer || [];
+            function gtag() { dataLayer.push(arguments); }
+            gtag('js', new Date());
+            gtag('config', '{{ google_analytics_id|escapejs }}');
+        </script>
+        {% endif %}
     </head>
     <body>
         {% include 'partials/header.html' %} 
@@ -56,7 +66,9 @@
         <script src="{% static 'js/glightbox.min.js' %}"></script> 
         <script src="{% static 'js/navbar.js' %}"></script> 
         <script src="{% static 'js/counter.js' %}"></script> 
-        <script src="{% static 'js/custom.js' %}"></script> 
+        <script src="{% static 'js/custom.js' %}"></script>
+        <script src="{% static 'js/ajax.js' %}"></script>
+        {% block extra_js %}{% endblock extra_js %}
 
     </body>
 </html>

@@ -6,12 +6,12 @@
   <div class="container">
     <div class="row mb-4">
       <div class="col-lg-8">
-        <h2 class="posts-entry-title">
+        <h2 class="posts-entry-title" id="titulo-categorias">
           {% if categoria_actual %}Categoría: {{ categoria_actual.nombre }}{% else %}Todas las noticias{% endif %}
         </h2>
       </div>
       <div class="col-lg-4">
-        <select class="form-control" onchange="if (this.value) window.location.href=this.value;">
+        <select class="form-control" id="filtro-categorias" data-ajax-categorias onchange="if (this.value) window.location.href=this.value;">
           <option value="{% url 'home:categoria' %}">Todas las categorías</option>
           {% for categoria in categorias %}
             <option value="{% url 'home:categoria_detalle' categoria.id %}" {% if categoria_actual and categoria_actual.id == categoria.id %}selected{% endif %}>
@@ -22,27 +22,9 @@
       </div>
     </div>
 
-    {% for noticia in publicaciones %}
-      <div class="row mb-5 align-items-center">
-        <div class="col-lg-3">
-          <a href="{% url 'home:noticia_detalle' noticia.id %}" class="img-link">
-            {% if noticia.imagen_portada %}
-              <img src="{{ noticia.imagen_portada.display_url }}" alt="{{ noticia.titulo }}" class="img-fluid category-post-image">
-            {% else %}
-              <img src="{% static 'images/img_1_horizontal.jpg' %}" alt="{{ noticia.titulo }}" class="img-fluid category-post-image">
-            {% endif %}
-          </a>
-        </div>
-        <div class="col-lg-8">
-          <span class="date">{{ noticia.createdat|date:"d M Y" }} &bullet; {% if noticia.categoria %}{{ noticia.categoria.nombre }}{% else %}Sin categoría{% endif %}</span>
-          <h2><a href="{% url 'home:noticia_detalle' noticia.id %}">{{ noticia.titulo }}</a></h2>
-          <p>{{ noticia.resumen }}</p>
-          <p><a href="{% url 'home:noticia_detalle' noticia.id %}" class="btn btn-sm btn-outline-primary">Leer más</a></p>
-        </div>
-      </div>
-    {% empty %}
-      <p>No hay noticias para esta categoría.</p>
-    {% endfor %}
+    <div id="lista-noticias">
+      {% include 'home/includes/lista_noticias.html' %}
+    </div>
   </div>
 </section>
 {% endblock content %}
