@@ -10,7 +10,6 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Obtener publish profile
-        id: publishprofile
         env:
           AZURE_ACCESS_TOKEN: ${{ secrets.AZURE_ACCESS_TOKEN }}
         run: |
@@ -20,19 +19,42 @@ jobs:
             -H "Content-Length: 0" \
             "https://management.azure.com/subscriptions/13ee0b6c-14c9-4477-8f4c-eb62efdbd6cd/resourceGroups/canaco-rg/providers/Microsoft.Web/sites/canaco-noticias/publishxml?api-version=2022-03-01" \
             -o profile.xml
-          {
-            echo 'xml<<PROFILE_EOF'
-            cat profile.xml
-            echo
-            echo 'PROFILE_EOF'
-          } >> "$GITHUB_OUTPUT"
 
-      - name: Desplegar
-        uses: azure/webapps-deploy@v3
-        with:
-          app-name: canaco-noticias
-          publish-profile: ${{ steps.publishprofile.outputs.xml }}
-          package: ./canaco
+      - name: Desplegar por Kudu
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse('profile.xml').getroot()
+          profile = next(
+              item for item in root.findall('publishProfile')
+              if 'Zip' in item.attrib.get('profileName', '')
+          )
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as env_file:
+              env_file.write('KUDU_URL=https://%s\n' % profile.attrib['publishUrl'])
+              env_file.write('KUDU_USER=%s\n' % profile.attrib['userName'])
+              env_file.write('KUDU_PASSWORD=%s\n' % profile.attrib['userPWD'])
+          PY
+          rm -f /tmp/canaco-deploy.zip
+          (cd canaco && zip -qr /tmp/canaco-deploy.zip . -x "*.pyc" "*__pycache__*" "staticfiles/*" "media/*" "db.sqlite3")
+          curl -fsS -X POST -u "$KUDU_USER:$KUDU_PASSWORD" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary @/tmp/canaco-deploy.zip \
+            "$KUDU_URL/api/zipdeploy?isAsync=true"
+
+      - name: Esperar despliegue
+        run: |
+          set -euo pipefail
+          for intento in $(seq 1 60); do
+            estado=$(curl -fsS -u "$KUDU_USER:$KUDU_PASSWORD" "$KUDU_URL/api/deployments/latest" | python3 -c "import json,sys; print(json.load(sys.stdin).get('status'))")
+            echo "estado=$estado"
+            if [ "$estado" = "4" ]; then exit 0; fi
+            if [ "$estado" = "3" ]; then exit 1; fi
+            sleep 10
+          done
+          exit 1
 
       - name: Verificar sitio publicado
         run: |
