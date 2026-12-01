@@ -107,10 +107,10 @@ El repo tiene un flujo de **GitHub Actions** (`.github/workflows/azure-webapps-p
     | `GOOGLE_ANALYTICS_ID` | `G-XXXXXXXXXX` (opcional) |
     | `SCM_DO_BUILD_DURING_DEPLOYMENT` | `1` |
 
-5. En *Startup Command*: `bash startup.sh`. Este script aplica migraciones, recolecta estáticos, crea `media/uploads`, crea el superusuario si no existe y lanza Gunicorn.
+5. En *Startup Command*: `bash startup.sh`. Este script aplica migraciones, recolecta estáticos, crea el directorio de uploads, crea el superusuario si no existe y lanza Gunicorn.
 6. Reiniciar el servicio. La URL pública será `https://canaco-noticias.azurewebsites.net`.
 
-Las imágenes subidas se guardan en `media/` y se sirven mediante `/media/` incluso con `DEBUG=False`. El filesystem del plan F1 es efímero: al recrear o redesplegar la app pueden perderse; para persistencia real se debe migrar a Azure Blob Storage.
+Las imágenes subidas se guardan en `/home/data/media` en Azure (fuera de `wwwroot`, por lo que sobreviven a los redespliegues) y se sirven mediante `/media/` incluso con `DEBUG=False`. En local se usa `canaco/media/`. Para una solución multi-instancia o con CDN, el siguiente paso sería Azure Blob Storage.
 
 Si cambias el nombre del App Service, actualiza `app-name` en el workflow. Los errores se revisan en *Log stream* del App Service.
 

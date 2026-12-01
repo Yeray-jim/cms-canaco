@@ -147,7 +147,12 @@ STATICFILES_DIRS = [BASE_DIR / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media' 
+if os.environ.get('MEDIA_ROOT'):
+    MEDIA_ROOT = Path(os.environ['MEDIA_ROOT'])
+elif WEBSITE_HOSTNAME:
+    MEDIA_ROOT = Path('/home/data/media')
+else:
+    MEDIA_ROOT = BASE_DIR / 'media'
 
 LOGIN_URL = 'home:login' 
 LOGIN_REDIRECT_URL = 'home:index' 
